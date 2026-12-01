@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Shared Cards",
+        "description": "Adds a \"Shared Cards\" panel to the sidebar where you create cards once and reuse them in any dashboard with `type: custom:shared-card`."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Shared Cards is already configured."
+    }
+  }
+}
