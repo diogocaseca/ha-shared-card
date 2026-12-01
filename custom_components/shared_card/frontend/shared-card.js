@@ -75,6 +75,8 @@ const STRINGS = {
     import_partial: "Shared card created, but updating the dashboard failed: {error}",
     import_done: "Imported",
     import_select_first: "Select a card first.",
+    import_parent_warn: "This card uses ${…} variables that are filled in by the card around it ({parent}). Imported alone, they stay as plain text.",
+    import_parent_btn: "Select the outer card",
     view: "View",
     section: "Section",
     badges: "badges",
@@ -138,6 +140,8 @@ const STRINGS = {
     import_partial: "Shared card criado, mas a atualização do dashboard falhou: {error}",
     import_done: "Importado",
     import_select_first: "Selecione um card primeiro.",
+    import_parent_warn: "Este card usa variáveis ${…} que são preenchidas pelo card em volta dele ({parent}). Importado sozinho, elas ficam como texto literal.",
+    import_parent_btn: "Selecionar o card de fora",
     view: "Visualização",
     section: "Seção",
     badges: "emblemas",
@@ -620,6 +624,8 @@ const PANEL_CSS = `
   .pick-item:hover { background:var(--secondary-background-color); }
   .pick-item.active { border-left-color:var(--primary-color); background:var(--secondary-background-color); }
   .pick-item.disabled { cursor:default; opacity:.55; }
+  .warn { margin:-4px 0 16px; padding:10px 12px; font-size:13px; border-left:3px solid var(--warning-color, #ffa600);
+    background:var(--secondary-background-color); display:flex; flex-direction:column; gap:8px; align-items:flex-start; }
   .check { display:flex; gap:8px; align-items:center; font-size:14px; cursor:pointer; }
   .check input { width:auto; }
   .small { font-size:12px; margin:4px 0 0 26px; }
@@ -696,11 +702,12 @@ function suggestName(c, hass, depth = 0) {
 /** Flatten every card of a dashboard config with its JSON path and nesting depth. */
 function collectCards(config) {
   const out = [];
-  const walkCard = (card, path, depth, group) => {
+  const walkCard = (card, path, depth, group, parent = null) => {
     if (!card || typeof card !== "object" || !card.type) return;
-    out.push({ config: card, path, depth, group });
-    if (Array.isArray(card.cards)) card.cards.forEach((c, i) => walkCard(c, [...path, "cards", i], depth + 1, group));
-    if (card.card && typeof card.card === "object") walkCard(card.card, [...path, "card"], depth + 1, group);
+    const index = out.length;
+    out.push({ config: card, path, depth, group, parent });
+    if (Array.isArray(card.cards)) card.cards.forEach((c, i) => walkCard(c, [...path, "cards", i], depth + 1, group, index));
+    if (card.card && typeof card.card === "object") walkCard(card.card, [...path, "card"], depth + 1, group, index);
   };
   (config?.views || []).forEach((view, vi) => {
     const viewName = `${t("view")}: ${view.title || view.path || vi + 1}`;
@@ -1232,6 +1239,7 @@ class SharedCardPanel extends HTMLElement {
             <label>${t("import_pick")}</label>
             ${listHtml}
           </div>
+          <div class="warn" id="parent-warn" style="display:none"></div>
           <div class="field">
             <label for="iname">${t("name")}</label>
             <input id="iname" value="${esc(imp.name)}" autocomplete="off">
@@ -1261,13 +1269,26 @@ class SharedCardPanel extends HTMLElement {
       await this._loadImportDashboard(e.target.value);
       this._renderImport(main);
     });
-    main.querySelectorAll(".pick-item:not(.disabled)").forEach((el) =>
-      el.addEventListener("click", () => {
-        imp.index = Number(el.dataset.i);
+    const pick = (i) => {
+        const el = main.querySelector(`.pick-item[data-i="${i}"]`);
+        imp.index = i;
         const c = imp.cards[imp.index].config;
         imp.name = suggestName(c, this._hass);
         main.querySelectorAll(".pick-item.active").forEach((x) => x.classList.remove("active"));
-        el.classList.add("active");
+        el?.classList.add("active");
+        el?.scrollIntoView({ block: "nearest" });
+        const warn = $("parent-warn");
+        const parentIdx = this._importTemplateParent(i);
+        if (parentIdx !== null) {
+          const parentType = String(imp.cards[parentIdx].config.type).replace(/^custom:/, "");
+          warn.innerHTML = `<div>${esc(t("import_parent_warn", { parent: parentType }))}</div>
+            <button class="secondary" id="pick-parent">${t("import_parent_btn")}</button>`;
+          warn.style.display = "";
+          warn.querySelector("#pick-parent").addEventListener("click", () => pick(parentIdx));
+        } else {
+          warn.style.display = "none";
+          warn.innerHTML = "";
+        }
         $("iname").value = imp.name;
         $("move-vis-row").style.display = this._importHasVis() ? "" : "none";
         imp.card_id = "";
@@ -1275,7 +1296,9 @@ class SharedCardPanel extends HTMLElement {
         $("icid").placeholder = slugifyId(imp.name) || t("id_auto");
         $("do-import").disabled = false;
         this._renderImportPreview();
-      })
+    };
+    main.querySelectorAll(".pick-item:not(.disabled)").forEach((el) =>
+      el.addEventListener("click", () => pick(Number(el.dataset.i)))
     );
     $("iname").addEventListener("input", (e) => {
       imp.name = e.target.value;
@@ -1290,6 +1313,18 @@ class SharedCardPanel extends HTMLElement {
     $("move-vis").addEventListener("change", (e) => (imp.moveVis = e.target.checked));
     $("do-import").addEventListener("click", () => this._doImport());
     this._renderImportPreview();
+  }
+
+  /** If the card at index i uses ${…} placeholders filled in by an outer card, return that card's index. */
+  _importTemplateParent(i) {
+    const cards = this._imp.cards;
+    const card = cards[i];
+    if (card.parent === null || !JSON.stringify(card.config).includes("${")) return null;
+    // Prefer the nearest ancestor that defines variables (config-template-card & co.), else the direct parent.
+    for (let p = card.parent; p !== null; p = cards[p].parent) {
+      if (cards[p].config.variables) return p;
+    }
+    return card.parent;
   }
 
   _importHasVis() {
