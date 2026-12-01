@@ -84,3 +84,7 @@ Loops (A → B → A) são detectados e mostram um erro em vez de travar o naveg
 | `shared_cards/parse_yaml` | | Converte YAML em objeto (pré-visualização) |
 
 Os cards ficam salvos em `<config>/.storage/shared_cards` (incluído nos backups do HA).
+
+## Licença
+
+[MIT](LICENSE)
