@@ -72,6 +72,18 @@ def config_to_yaml(config: dict[str, Any]) -> str:
     return yaml_dump(config)
 
 
+def _replace_ref(value: Any, old_id: str, new_id: str) -> Any:
+    """Return a copy of value with shared-card references to old_id pointing to new_id."""
+    if isinstance(value, list):
+        return [_replace_ref(v, old_id, new_id) for v in value]
+    if isinstance(value, dict):
+        out = {k: _replace_ref(v, old_id, new_id) for k, v in value.items()}
+        if out.get("type") == CARD_TYPE and out.get("card_id") == old_id:
+            out["card_id"] = new_id
+        return out
+    return value
+
+
 def validate_config(card_id: str | None, config: Any) -> dict[str, Any]:
     """Validate a card config and return it."""
     if not isinstance(config, dict):
@@ -154,6 +166,15 @@ class SharedCardManager:
             index += 1
         return candidate
 
+    def _check_new_id(self, card_id: str) -> None:
+        if slugify(card_id) != card_id:
+            raise SharedCardError(
+                "invalid_id",
+                "O ID só pode conter letras minúsculas, números e '_'.",
+            )
+        if card_id in self._cards:
+            raise SharedCardError("id_exists", f"Já existe um card '{card_id}'.")
+
     @callback
     def async_create(
         self, name: str, config: dict[str, Any], card_id: str | None = None
@@ -163,13 +184,7 @@ class SharedCardManager:
         if not name:
             raise SharedCardError("invalid_name", "O nome não pode ficar vazio.")
         if card_id:
-            if slugify(card_id) != card_id:
-                raise SharedCardError(
-                    "invalid_id",
-                    "O ID só pode conter letras minúsculas, números e '_'.",
-                )
-            if card_id in self._cards:
-                raise SharedCardError("id_exists", f"Já existe um card '{card_id}'.")
+            self._check_new_id(card_id)
         else:
             card_id = self._unique_id(name)
         validate_config(card_id, config)
@@ -193,21 +208,51 @@ class SharedCardManager:
         card_id: str,
         name: str | None = None,
         config: dict[str, Any] | None = None,
+        new_card_id: str | None = None,
     ) -> dict[str, Any]:
-        """Update a shared card's name and/or config."""
+        """Update a shared card's name, config and/or ID."""
         card = dict(self.get(card_id))
+        if new_card_id and new_card_id != card_id:
+            self._check_new_id(new_card_id)
+            if config is None:
+                config = card["config"]
+        else:
+            new_card_id = None
         if name is not None:
             name = name.strip()
             if not name:
                 raise SharedCardError("invalid_name", "O nome não pode ficar vazio.")
             card["name"] = name
+        target_id = new_card_id or card_id
         if config is not None:
-            card["config"] = validate_config(card_id, config)
+            card["config"] = validate_config(target_id, config)
         card["updated_at"] = dt_util.utcnow().isoformat()
-        self._cards[card_id] = card
+        if new_card_id is None:
+            self._cards[card_id] = card
+            self._async_save()
+            serialized = self.serialize(card)
+            self._notify("updated", serialized)
+            return serialized
+
+        # Rename: move the card and point nested references to the new ID.
+        card["id"] = new_card_id
+        card["config"] = _replace_ref(card["config"], card_id, new_card_id)
+        del self._cards[card_id]
+        self._cards[new_card_id] = card
+        changed = []
+        for other_id, other in list(self._cards.items()):
+            if other_id == new_card_id:
+                continue
+            new_config = _replace_ref(other["config"], card_id, new_card_id)
+            if new_config != other["config"]:
+                self._cards[other_id] = {**other, "config": new_config}
+                changed.append(other_id)
         self._async_save()
         serialized = self.serialize(card)
-        self._notify("updated", serialized)
+        self._notify("deleted", {"id": card_id})
+        self._notify("created", serialized)
+        for other_id in changed:
+            self._notify("updated", self.serialize(self._cards[other_id]))
         return serialized
 
     @callback

@@ -39,6 +39,10 @@ card_id: luzes_sala
 
 O painel mostra o snippet pronto para copiar e em quais dashboards cada card é usado.
 
+O **ID** (`card_id`) é gerado a partir do nome, mas pode ser editado ao criar, ao importar ou depois. Quando você muda
+o ID de um card existente, as referências a ele nos dashboards (modo storage) e dentro de outros shared cards são
+atualizadas automaticamente.
+
 ### Variáveis
 
 Use `[[nome]]` no shared card e passe valores diferentes em cada uso:
@@ -62,6 +66,24 @@ variables:
 Se o valor inteiro de um campo for `"[[var]]"`, a variável é inserida com o tipo original
 (listas e objetos também funcionam, ex.: `entities: "[[lista]]"`).
 
+### Visibilidade
+
+Há dois lugares para colocar condições de visibilidade, e dá para usar os dois juntos:
+
+- **No card do dashboard** (aba *Visibilidade* do editor, ou `visibility:` no `custom:shared-card`): vale só naquele
+  dashboard.
+- **Na definição do shared card** (`visibility:` na raiz do YAML no painel): vale em todos os lugares onde ele é usado
+  e aceita variáveis. Quando o card fica oculto, o espaço dele no grid de seções também some.
+
+```yaml
+type: tile
+entity: "[[entidade]]"
+visibility:
+  - condition: state
+    entity: "[[entidade]]"
+    state: "on"
+```
+
 ### Layout em seções
 
 Em dashboards do tipo *sections*, o tamanho vem do card interno. Para fixar, use
@@ -79,7 +101,7 @@ Loops (A → B → A) são detectados e mostram um erro em vez de travar o naveg
 | `shared_card/list` | | Lista os cards |
 | `shared_card/subscribe` | | Lista inicial + eventos `created`/`updated`/`deleted` |
 | `shared_card/create` | ✓ | `name`, `card_id?`, `yaml` ou `config` |
-| `shared_card/update` | ✓ | `card_id`, `name?`, `yaml` ou `config` |
+| `shared_card/update` | ✓ | `card_id`, `new_card_id?`, `name?`, `yaml` ou `config` |
 | `shared_card/delete` | ✓ | `card_id` |
 | `shared_card/parse_yaml` | | Converte YAML em objeto (pré-visualização) |
 

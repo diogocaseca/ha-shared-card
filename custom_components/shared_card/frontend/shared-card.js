@@ -37,6 +37,9 @@ const STRINGS = {
     name: "Name",
     id: "ID (used in dashboards)",
     id_auto: "Automatic (from the name)",
+    id_hint: "Lowercase letters, numbers and _. Changing it updates the dashboards that use this card.",
+    confirm_rename: "Change the ID from '{old}' to '{new}'? {count} reference(s) in dashboards will be updated.",
+    rename_partial: "ID changed, but some dashboards could not be updated: {error}",
     config: "Card configuration (YAML)",
     preview: "Preview",
     usage: "Use in any dashboard",
@@ -96,6 +99,9 @@ const STRINGS = {
     name: "Nome",
     id: "ID (usado nos dashboards)",
     id_auto: "Automático (a partir do nome)",
+    id_hint: "Letras minúsculas, números e _. Mudar o ID atualiza os dashboards que usam este card.",
+    confirm_rename: "Mudar o ID de '{old}' para '{new}'? {count} referência(s) nos dashboards serão atualizadas.",
+    rename_partial: "ID alterado, mas alguns dashboards não puderam ser atualizados: {error}",
     config: "Configuração do card (YAML)",
     preview: "Pré-visualização",
     usage: "Use em qualquer dashboard",
@@ -320,9 +326,16 @@ const tagNested = (value, chain) => {
   return value;
 };
 
+/** `visibility:` in a shared card's definition becomes a conditional wrapper (createCardElement ignores it). */
+const wrapVisibility = (config) => {
+  if (!config || !Array.isArray(config.visibility) || !config.visibility.length) return config;
+  const { visibility, ...card } = config;
+  return { type: "conditional", conditions: visibility, card };
+};
+
 const buildInnerConfig = (outer, shared) => {
   const chain = [...(outer.__shared_chain || []), shared.id];
-  return tagNested(applyVariables(shared.config, outer.variables), chain);
+  return tagNested(wrapVisibility(applyVariables(shared.config, outer.variables)), chain);
 };
 
 /* --------------------------------------------------------------- card */
@@ -342,6 +355,11 @@ class SharedCard extends HTMLElement {
     this._hass = null;
     this._card = null;
     this._key = null;
+    // Mirror the inner card's visibility (e.g. a conditional) so the dashboard hides our slot too.
+    // Runs before the parent's listener on this element, which then reads our `hidden`.
+    this.addEventListener("card-visibility-changed", (ev) => {
+      if (ev.target !== this) this._syncHidden(false);
+    });
     this._editMode = false;
     this._preview = false;
     this._unsub = null;
@@ -403,7 +421,7 @@ class SharedCard extends HTMLElement {
     const card = document.createElement("ha-card");
     const color = kind === "error" ? "var(--error-color, #db4437)" : "var(--secondary-text-color)";
     card.innerHTML = `<div style="padding:16px;color:${color};${kind === "error" ? `border-left:4px solid ${color};` : ""}">${esc(message)}</div>`;
-    this.replaceChildren(card);
+    this.replaceChildren(card);    this._syncHidden(true);
   }
 
   _update() {
@@ -449,6 +467,15 @@ class SharedCard extends HTMLElement {
     });
     this._card = el;
     this.replaceChildren(el);
+    this._syncHidden(true);
+  }
+
+  _syncHidden(notify) {
+    const hidden = Boolean(this._card?.hidden);
+    if (hidden === this.hidden) return;
+    this.hidden = hidden;
+    this.style.display = hidden ? "none" : "";
+    if (notify) this.dispatchEvent(new CustomEvent("card-visibility-changed", { detail: { value: !hidden }, bubbles: true, composed: true }));
   }
 
   getCardSize() {
@@ -594,6 +621,7 @@ const PANEL_CSS = `
   .check { display:flex; gap:8px; align-items:center; font-size:14px; cursor:pointer; }
   .check input { width:auto; }
   .small { font-size:12px; margin:4px 0 0 26px; }
+  .hint { font-size:12px; margin-top:4px; color:var(--secondary-text-color); }
   .linkbtn { background:none; border:none; color:var(--primary-color); padding:0; font-size:13px; cursor:pointer; }
   @container (max-width: 760px) {
     .layout { flex-direction:column; height:auto; }
@@ -631,6 +659,38 @@ const cardSummary = (c) => {
   return bits.join(" · ");
 };
 
+/** Best-effort human name for a card: its title, an entity's name, a nested card's title… */
+function suggestName(c, hass, depth = 0) {
+  if (!c || typeof c !== "object" || depth > 4) return "";
+  for (const k of ["title", "name", "heading"]) {
+    if (typeof c[k] === "string" && c[k].trim() && !c[k].includes("{{")) return c[k].trim();
+  }
+  if (c.type === CARD_TYPE && c.card_id) return store.cards.get(c.card_id)?.name || "";
+  const entityName = (id) => (typeof id === "string" ? hass?.states?.[id]?.attributes?.friendly_name || id : "");
+  if (c.entity) return entityName(c.entity);
+  if (c.card) {
+    const n = suggestName(c.card, hass, depth + 1);
+    if (n) return n;
+  }
+  if (Array.isArray(c.cards)) {
+    for (const child of c.cards) {
+      const n = suggestName(child, hass, depth + 1);
+      if (n) return n;
+    }
+  }
+  if (Array.isArray(c.entities) && c.entities.length === 1) {
+    const e = c.entities[0];
+    return entityName(typeof e === "string" ? e : e?.name || e?.entity);
+  }
+  if (typeof c.content === "string" && depth === 0) {
+    const line = c.content.split("\n").map((l) => l.replace(/^[#>*\-\s]+/, "").trim()).find((l) => l && !l.includes("{{"));
+    if (line) return line.slice(0, 40);
+  }
+  if (depth) return "";
+  const type = String(c.type || "card").replace(/^custom:/, "").replace(/[-_]/g, " ");
+  return type.charAt(0).toUpperCase() + type.slice(1);
+}
+
 /** Flatten every card of a dashboard config with its JSON path and nesting depth. */
 function collectCards(config) {
   const out = [];
@@ -649,6 +709,51 @@ function collectCards(config) {
     });
   });
   return out;
+}
+
+/** Turn free text into a valid card ID (same rules as HA's slugify, roughly). */
+const slugifyId = (text, trimEdges = true) => {
+  let out = String(text || "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, "_")
+    .replace(/_+/g, "_");
+  if (trimEdges) out = out.replace(/^_|_$/g, "");
+  return out;
+};
+
+/** Deep-replace references to a shared card ID. Returns true if anything changed. */
+function replaceCardRefs(value, oldId, newId) {
+  let changed = false;
+  const walk = (v) => {
+    if (Array.isArray(v)) return v.forEach(walk);
+    if (!v || typeof v !== "object") return;
+    if (v.type === CARD_TYPE && v.card_id === oldId) {
+      v.card_id = newId;
+      changed = true;
+    }
+    Object.values(v).forEach(walk);
+  };
+  walk(value);
+  return changed;
+}
+
+/** Point every dashboard reference of oldId to newId. Returns a list of errors. */
+async function renameInDashboards(hass, oldId, newId) {
+  const errors = [];
+  for (const d of await listDashboards(hass)) {
+    try {
+      const config = await hass.callWS({ type: "lovelace/config", url_path: d.url_path });
+      if (config && !config.strategy && replaceCardRefs(config, oldId, newId)) {
+        await hass.callWS({ type: "lovelace/config/save", url_path: d.url_path, config });
+      }
+    } catch (e) {
+      if (e?.code === "config_not_found") continue;
+      errors.push(`${d.title || d.url_path || "lovelace"}: ${e?.message || e}`);
+    }
+  }
+  return errors;
 }
 
 const getAt = (obj, path) => path.reduce((o, k) => (o == null ? undefined : o[k]), obj);
@@ -772,6 +877,7 @@ class SharedCardPanel extends HTMLElement {
       return;
     }
     if (msg.card?.id !== this._selected) return;
+    if (msg.action === "deleted" && this._renaming === msg.card.id) return;
     if (msg.action === "deleted") {
       this._select(null, true);
     } else if (!this._dirty && (msg.card.yaml !== this._draft?.yaml || msg.card.name !== this._draft?.name)) {
@@ -844,7 +950,7 @@ class SharedCardPanel extends HTMLElement {
   _loadDraft(id) {
     if (id === "__import__") {
       this._draft = { import: true };
-      if (!this._imp) this._imp = { dashboards: null, dash: null, config: null, cards: [], index: null, name: "", replace: true };
+      if (!this._imp) this._imp = { dashboards: null, dash: null, config: null, cards: [], index: null, name: "", card_id: "", replace: true };
     } else if (id === "__new__") {
       this._draft = { name: "", card_id: "", yaml: "type: entities\nentities:\n  - sun.sun\n" };
     } else if (id && store.cards.has(id)) {
@@ -878,7 +984,8 @@ class SharedCardPanel extends HTMLElement {
           </div>
           <div class="field">
             <label for="cid">${t("id")}</label>
-            <input id="cid" value="${esc(this._draft.card_id)}" ${isNew ? `placeholder="${t("id_auto")}"` : "readonly"} autocomplete="off">
+            <input id="cid" value="${esc(this._draft.card_id)}" ${isNew ? `placeholder="${esc(slugifyId(this._draft.name) || t("id_auto"))}"` : ""} autocomplete="off" spellcheck="false">
+            <div class="hint">${t("id_hint")}</div>
           </div>
           <div class="field">
             <label>${t("config")}</label>
@@ -915,11 +1022,17 @@ class SharedCardPanel extends HTMLElement {
     const $ = (id) => this.shadowRoot.getElementById(id);
     $("name").addEventListener("input", (e) => {
       this._draft.name = e.target.value;
+      if (isNew) $("cid").placeholder = slugifyId(e.target.value) || t("id_auto");
       this._markDirty();
     });
     $("cid").addEventListener("input", (e) => {
-      this._draft.card_id = e.target.value;
+      const clean = slugifyId(e.target.value, false);
+      if (clean !== e.target.value) e.target.value = clean;
+      this._draft.card_id = clean;
       this._markDirty();
+    });
+    $("cid").addEventListener("change", (e) => {
+      e.target.value = this._draft.card_id = slugifyId(e.target.value);
     });
     $("save").addEventListener("click", () => this._save());
     $("dup")?.addEventListener("click", () => this._duplicate());
@@ -1013,7 +1126,7 @@ class SharedCardPanel extends HTMLElement {
       return;
     }
     if (seq !== this._previewSeq) return;
-    const cfg = tagNested(config, this._selected && this._selected !== "__new__" ? [this._selected] : []);
+    const cfg = tagNested(wrapVisibility(config), this._selected && this._selected !== "__new__" ? [this._selected] : []);
     const el = helpers.createCardElement(cfg);
     el.hass = this._hass;
     el.preview = true;
@@ -1121,6 +1234,10 @@ class SharedCardPanel extends HTMLElement {
             <label for="iname">${t("name")}</label>
             <input id="iname" value="${esc(imp.name)}" autocomplete="off">
           </div>
+          <div class="field">
+            <label for="icid">${t("id")}</label>
+            <input id="icid" value="${esc(imp.card_id)}" placeholder="${esc(slugifyId(imp.name) || t("id_auto"))}" autocomplete="off" spellcheck="false">
+          </div>
           <label class="check"><input type="checkbox" id="replace" ${imp.replace ? "checked" : ""}> ${t("import_replace")}</label>
           <div class="muted small">${t("import_replace_hint")}</div>
           <div class="actions">
@@ -1145,15 +1262,26 @@ class SharedCardPanel extends HTMLElement {
       el.addEventListener("click", () => {
         imp.index = Number(el.dataset.i);
         const c = imp.cards[imp.index].config;
-        imp.name = c.title || c.name || c.heading || cardSummary(c).split(" · ").slice(1).join(" · ") || c.type;
+        imp.name = suggestName(c, this._hass);
         main.querySelectorAll(".pick-item.active").forEach((x) => x.classList.remove("active"));
         el.classList.add("active");
         $("iname").value = imp.name;
+        imp.card_id = "";
+        $("icid").value = "";
+        $("icid").placeholder = slugifyId(imp.name) || t("id_auto");
         $("do-import").disabled = false;
         this._renderImportPreview();
       })
     );
-    $("iname").addEventListener("input", (e) => (imp.name = e.target.value));
+    $("iname").addEventListener("input", (e) => {
+      imp.name = e.target.value;
+      $("icid").placeholder = slugifyId(imp.name) || t("id_auto");
+    });
+    $("icid").addEventListener("input", (e) => {
+      const clean = slugifyId(e.target.value, false);
+      if (clean !== e.target.value) e.target.value = clean;
+      imp.card_id = clean;
+    });
     $("replace").addEventListener("change", (e) => (imp.replace = e.target.checked));
     $("do-import").addEventListener("click", () => this._doImport());
     this._renderImportPreview();
@@ -1164,6 +1292,7 @@ class SharedCardPanel extends HTMLElement {
     imp.dash = key;
     imp.index = null;
     imp.name = "";
+    imp.card_id = "";
     try {
       imp.config = await this._hass.callWS({ type: "lovelace/config", url_path: key || null });
     } catch (e) {
@@ -1228,7 +1357,10 @@ class SharedCardPanel extends HTMLElement {
     }
     let card;
     try {
-      card = await this._hass.callWS({ type: `${WS}/create`, name: imp.name || cardSummary(inner), config: inner });
+      const msg = { type: `${WS}/create`, name: imp.name || cardSummary(inner), config: inner };
+      const id = slugifyId(imp.card_id);
+      if (id) msg.card_id = id;
+      card = await this._hass.callWS(msg);
       store.cards.set(card.id, card);
     } catch (e) {
       btn.disabled = false;
@@ -1265,21 +1397,37 @@ class SharedCardPanel extends HTMLElement {
 
   async _save() {
     this._showSaveError(null);
+    let renameWarning = null;
     const btn = this.shadowRoot.getElementById("save");
     btn.disabled = true;
     try {
       let card;
       if (this._selected === "__new__") {
         const msg = { type: `${WS}/create`, name: this._draft.name, yaml: this._draft.yaml };
-        if (this._draft.card_id.trim()) msg.card_id = this._draft.card_id.trim();
+        const id = slugifyId(this._draft.card_id);
+        if (id) msg.card_id = id;
         card = await this._hass.callWS(msg);
       } else {
-        card = await this._hass.callWS({
-          type: `${WS}/update`,
-          card_id: this._selected,
-          name: this._draft.name,
-          yaml: this._draft.yaml,
-        });
+        const oldId = this._selected;
+        const newId = slugifyId(this._draft.card_id);
+        const msg = { type: `${WS}/update`, card_id: oldId, name: this._draft.name, yaml: this._draft.yaml };
+        if (newId && newId !== oldId) {
+          if (this._usages === null) this._usages = await scanUsages(this._hass);
+          const count = (this._usages[oldId] || []).filter((u) => !u.shared).reduce((n, u) => n + u.count, 0);
+          if (count && !confirm(t("confirm_rename", { old: oldId, new: newId, count }))) return;
+          msg.new_card_id = newId;
+          this._renaming = oldId;
+        }
+        try {
+          card = await this._hass.callWS(msg);
+        } finally {
+          this._renaming = null;
+        }
+        if (msg.new_card_id) {
+          store.cards.delete(oldId);
+          const errors = await renameInDashboards(this._hass, oldId, card.id);
+          if (errors.length) renameWarning = t("rename_partial", { error: errors.join("; ") });
+        }
       }
       // Make sure the store has it before switching (the event may arrive later).
       store.cards.set(card.id, card);
@@ -1290,6 +1438,7 @@ class SharedCardPanel extends HTMLElement {
       this._renderEditor();
       const s = this.shadowRoot.getElementById("status");
       if (s) s.textContent = `✓ ${t("saved")}`;
+      if (renameWarning) this._showSaveError(renameWarning);
       this._refreshUsages();
     } catch (e) {
       this._showSaveError(e);

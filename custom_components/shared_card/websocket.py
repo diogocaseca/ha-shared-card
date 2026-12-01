@@ -111,6 +111,7 @@ def ws_create(
     {
         vol.Required("type"): f"{WS_PREFIX}/update",
         vol.Required("card_id"): str,
+        vol.Optional("new_card_id"): str,
         vol.Optional("name"): str,
         vol.Exclusive("yaml", "config"): str,
         vol.Exclusive("config", "config"): dict,
@@ -126,7 +127,10 @@ def ws_update(
         return _not_loaded(connection, msg["id"])
     try:
         card = manager.async_update(
-            msg["card_id"], name=msg.get("name"), config=_config_from_msg(msg)
+            msg["card_id"],
+            name=msg.get("name"),
+            config=_config_from_msg(msg),
+            new_card_id=msg.get("new_card_id") or None,
         )
     except SharedCardError as err:
         return connection.send_error(msg["id"], err.code, str(err))
