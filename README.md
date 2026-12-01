@@ -28,6 +28,8 @@ Copie `custom_components/shared_card` para `<config>/custom_components/`, reinic
    - **Ou importe direto:** **Importar de um dashboard** lista todos os cards dos seus dashboards (inclusive os que estão
      dentro de stacks). Escolha um, e ele vira shared card. Por padrão, o card original no dashboard é trocado por
      `custom:shared-card`, e as opções de posição (`grid_options`, `visibility`, `view_layout`) continuam no dashboard.
+     Se o card tiver `visibility`, a opção *Levar a visibilidade para o shared card* (marcada por padrão) leva as
+     condições para a definição, e elas passam a valer em todos os dashboards. Desmarque para mantê-las só no dashboard.
      Se o dashboard for alterado nesse meio-tempo, nada é importado e a lista é recarregada.
      Dashboards automáticos precisam primeiro de *Assumir controle*. Dashboards em modo YAML não aparecem.
 3. Em qualquer dashboard, adicione o card **Shared card** (pelo seletor de cards) ou em YAML:

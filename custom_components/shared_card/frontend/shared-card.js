@@ -69,6 +69,7 @@ const STRINGS = {
     import_already: "already shared",
     import_replace: "Replace the original card in the dashboard with the shared card",
     import_replace_hint: "Layout options (grid_options, visibility, view_layout) stay on the dashboard card.",
+    import_move_vis: "Move the visibility conditions into the shared card (they apply in every dashboard)",
     import_btn: "Import",
     import_changed: "The dashboard changed since it was loaded, so nothing was imported. The list was reloaded: pick the card again.",
     import_partial: "Shared card created, but updating the dashboard failed: {error}",
@@ -131,6 +132,7 @@ const STRINGS = {
     import_already: "já é shared",
     import_replace: "Substituir o card original no dashboard pelo shared card",
     import_replace_hint: "Opções de layout (grid_options, visibility, view_layout) ficam no card do dashboard.",
+    import_move_vis: "Levar a visibilidade para o shared card (vale em todos os dashboards)",
     import_btn: "Importar",
     import_changed: "O dashboard mudou desde que foi carregado, então nada foi importado. A lista foi recarregada: escolha o card de novo.",
     import_partial: "Shared card criado, mas a atualização do dashboard falhou: {error}",
@@ -950,7 +952,7 @@ class SharedCardPanel extends HTMLElement {
   _loadDraft(id) {
     if (id === "__import__") {
       this._draft = { import: true };
-      if (!this._imp) this._imp = { dashboards: null, dash: null, config: null, cards: [], index: null, name: "", card_id: "", replace: true };
+      if (!this._imp) this._imp = { dashboards: null, dash: null, config: null, cards: [], index: null, name: "", card_id: "", replace: true, moveVis: true };
     } else if (id === "__new__") {
       this._draft = { name: "", card_id: "", yaml: "type: entities\nentities:\n  - sun.sun\n" };
     } else if (id && store.cards.has(id)) {
@@ -1240,6 +1242,7 @@ class SharedCardPanel extends HTMLElement {
           </div>
           <label class="check"><input type="checkbox" id="replace" ${imp.replace ? "checked" : ""}> ${t("import_replace")}</label>
           <div class="muted small">${t("import_replace_hint")}</div>
+          <label class="check" id="move-vis-row" style="margin-top:8px;${this._importHasVis() ? "" : "display:none"}"><input type="checkbox" id="move-vis" ${imp.moveVis ? "checked" : ""}> ${t("import_move_vis")}</label>
           <div class="actions">
             <button class="primary" id="do-import" ${imp.index === null ? "disabled" : ""}>${t("import_btn")}</button>
           </div>
@@ -1266,6 +1269,7 @@ class SharedCardPanel extends HTMLElement {
         main.querySelectorAll(".pick-item.active").forEach((x) => x.classList.remove("active"));
         el.classList.add("active");
         $("iname").value = imp.name;
+        $("move-vis-row").style.display = this._importHasVis() ? "" : "none";
         imp.card_id = "";
         $("icid").value = "";
         $("icid").placeholder = slugifyId(imp.name) || t("id_auto");
@@ -1283,8 +1287,15 @@ class SharedCardPanel extends HTMLElement {
       imp.card_id = clean;
     });
     $("replace").addEventListener("change", (e) => (imp.replace = e.target.checked));
+    $("move-vis").addEventListener("change", (e) => (imp.moveVis = e.target.checked));
     $("do-import").addEventListener("click", () => this._doImport());
     this._renderImportPreview();
+  }
+
+  _importHasVis() {
+    const imp = this._imp;
+    const v = imp?.index !== null && imp?.index !== undefined ? imp.cards[imp.index]?.config?.visibility : null;
+    return Array.isArray(v) && v.length > 0;
   }
 
   async _loadImportDashboard(key) {
@@ -1331,7 +1342,9 @@ class SharedCardPanel extends HTMLElement {
     const src = imp.cards[imp.index];
     const inner = structuredClone(src.config);
     const outer = {};
+    const keepVis = imp.moveVis && this._importHasVis();
     for (const k of LAYOUT_KEYS) {
+      if (k === "visibility" && keepVis) continue;
       if (k in inner) {
         outer[k] = inner[k];
         delete inner[k];
