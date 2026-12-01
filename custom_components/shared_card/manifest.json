@@ -1,5 +1,5 @@
 {
-  "domain": "shared_cards",
+  "domain": "shared_card",
   "name": "Shared Card",
   "codeowners": ["@diogocaseca"],
   "config_flow": true,

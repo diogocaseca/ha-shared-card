@@ -22,7 +22,7 @@ _LOGGER = logging.getLogger(__name__)
 type CardListener = Callable[[str, dict[str, Any]], None]
 
 
-class SharedCardsError(HomeAssistantError):
+class SharedCardError(HomeAssistantError):
     """Error raised for invalid shared card operations."""
 
     def __init__(self, code: str, message: str) -> None:
@@ -49,18 +49,18 @@ def yaml_to_config(text: str) -> dict[str, Any]:
         # every syntax error (noisy while the preview parses as you type).
         parsed = yaml.safe_load(_dedent(text))
     except yaml.YAMLError as err:
-        raise SharedCardsError("invalid_yaml", str(err)) from err
+        raise SharedCardError("invalid_yaml", str(err)) from err
     if isinstance(parsed, list):
         if len(parsed) == 1 and isinstance(parsed[0], dict):
             parsed = parsed[0]
         else:
-            raise SharedCardsError(
+            raise SharedCardError(
                 "invalid_config",
                 "Cole um card só. Para vários, use um 'vertical-stack' ou 'grid' "
                 "com eles em 'cards:'.",
             )
     if not isinstance(parsed, dict):
-        raise SharedCardsError(
+        raise SharedCardError(
             "invalid_config", "A configuração do card deve ser um objeto YAML (mapa)."
         )
     # Round-trip through JSON to drop the YAML loader's node subclasses.
@@ -75,20 +75,20 @@ def config_to_yaml(config: dict[str, Any]) -> str:
 def validate_config(card_id: str | None, config: Any) -> dict[str, Any]:
     """Validate a card config and return it."""
     if not isinstance(config, dict):
-        raise SharedCardsError("invalid_config", "A configuração deve ser um objeto.")
+        raise SharedCardError("invalid_config", "A configuração deve ser um objeto.")
     card_type = config.get("type")
     if not isinstance(card_type, str) or not card_type:
-        raise SharedCardsError(
+        raise SharedCardError(
             "invalid_config", "A configuração do card precisa de uma chave 'type'."
         )
     if card_id and card_type == CARD_TYPE and config.get("card_id") == card_id:
-        raise SharedCardsError(
+        raise SharedCardError(
             "invalid_config", "Um shared card não pode referenciar a si mesmo."
         )
     return config
 
 
-class SharedCardsManager:
+class SharedCardManager:
     """Keeps shared card definitions and notifies listeners on change."""
 
     def __init__(self, hass: HomeAssistant) -> None:
@@ -143,7 +143,7 @@ class SharedCardsManager:
     def get(self, card_id: str) -> dict[str, Any]:
         """Return a card or raise."""
         if card_id not in self._cards:
-            raise SharedCardsError("not_found", f"Card '{card_id}' não encontrado.")
+            raise SharedCardError("not_found", f"Card '{card_id}' não encontrado.")
         return self._cards[card_id]
 
     def _unique_id(self, base: str) -> str:
@@ -161,15 +161,15 @@ class SharedCardsManager:
         """Create a new shared card."""
         name = name.strip()
         if not name:
-            raise SharedCardsError("invalid_name", "O nome não pode ficar vazio.")
+            raise SharedCardError("invalid_name", "O nome não pode ficar vazio.")
         if card_id:
             if slugify(card_id) != card_id:
-                raise SharedCardsError(
+                raise SharedCardError(
                     "invalid_id",
                     "O ID só pode conter letras minúsculas, números e '_'.",
                 )
             if card_id in self._cards:
-                raise SharedCardsError("id_exists", f"Já existe um card '{card_id}'.")
+                raise SharedCardError("id_exists", f"Já existe um card '{card_id}'.")
         else:
             card_id = self._unique_id(name)
         validate_config(card_id, config)
@@ -199,7 +199,7 @@ class SharedCardsManager:
         if name is not None:
             name = name.strip()
             if not name:
-                raise SharedCardsError("invalid_name", "O nome não pode ficar vazio.")
+                raise SharedCardError("invalid_name", "O nome não pode ficar vazio.")
             card["name"] = name
         if config is not None:
             card["config"] = validate_config(card_id, config)

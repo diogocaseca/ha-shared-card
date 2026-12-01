@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-DOMAIN = "shared_cards"
+DOMAIN = "shared_card"
 
 STORAGE_KEY = DOMAIN
 STORAGE_VERSION = 1
 
 # Frontend
-STATIC_URL = "/shared_cards_static"
-FRONTEND_FILE = "shared-cards.js"
-PANEL_URL_PATH = "shared-cards"
-PANEL_COMPONENT = "shared-cards-panel"
+STATIC_URL = "/shared_card_static"
+FRONTEND_FILE = "shared-card.js"
+PANEL_URL_PATH = "shared-card"
+PANEL_COMPONENT = "shared-card-panel"
 PANEL_TITLE = "Shared Card"
 PANEL_ICON = "mdi:card-multiple-outline"
 

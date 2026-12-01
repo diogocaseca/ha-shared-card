@@ -5,13 +5,13 @@
  * as the sidebar panel module. Defines:
  *   - <shared-card>         the dashboard card: `type: custom:shared-card`
  *   - <shared-card-editor>  visual editor for the card
- *   - <shared-cards-panel>  sidebar panel to create/edit shared cards
+ *   - <shared-card-panel>  sidebar panel to create/edit shared cards
  */
 
-const WS = "shared_cards";
+const WS = "shared_card";
 const CARD_TAG = "shared-card";
 const CARD_TYPE = `custom:${CARD_TAG}`;
-const PANEL_PATH = "/shared-cards";
+const PANEL_PATH = "/shared-card";
 
 /* ------------------------------------------------------------------ i18n */
 
@@ -169,7 +169,7 @@ const ensureLovelaceLoaded = async () => {
     ppr._updateRoutes();
     await ppr.routerOptions.routes.tmp.load();
   } catch (e) {
-    console.warn("shared-cards: could not preload Lovelace", e);
+    console.warn("shared-card: could not preload Lovelace", e);
   }
   for (let i = 0; i < 100 && !window.loadCardHelpers; i++) {
     await new Promise((r) => setTimeout(r, 100));
@@ -196,7 +196,7 @@ getHelpers().catch(() => {});
 /* -------------------------------------------------------------- store */
 
 /** Single shared subscription to the backend, used by every card + panel. */
-class SharedCardsStore {
+class SharedCardStore {
   constructor() {
     this.cards = new Map();
     this.loaded = false;
@@ -259,7 +259,7 @@ class SharedCardsStore {
       try {
         l(msg);
       } catch (e) {
-        console.error("shared-cards listener error", e);
+        console.error("shared-card listener error", e);
       }
     }
   }
@@ -274,7 +274,7 @@ class SharedCardsStore {
   }
 }
 
-const store = (window.__sharedCardsStore ||= new SharedCardsStore());
+const store = (window.__sharedCardStore ||= new SharedCardStore());
 
 // Connect early (before any card gets hass) so configs are ready at first render.
 (async () => {
@@ -704,7 +704,7 @@ async function scanUsages(hass) {
   return usages;
 }
 
-class SharedCardsPanel extends HTMLElement {
+class SharedCardPanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
@@ -1333,13 +1333,13 @@ const define = (tag, cls) => {
   try {
     customElements.define(tag, cls);
   } catch (e) {
-    console.warn(`shared-cards: could not define <${tag}>`, e);
+    console.warn(`shared-card: could not define <${tag}>`, e);
   }
 };
 const defineAll = () => {
   define(CARD_TAG, SharedCard);
   define(`${CARD_TAG}-editor`, SharedCardEditor);
-  define("shared-cards-panel", SharedCardsPanel);
+  define("shared-card-panel", SharedCardPanel);
 };
 
 // Extra modules can run before the HA app boots, and the app may swap

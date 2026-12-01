@@ -14,7 +14,7 @@ Funciona com qualquer card do HA — nativos (`tile`, `entities`, `grid`,
 3. **Configurações → Dispositivos e serviços → Adicionar integração → Shared Card**.
 
 ### Manual
-Copie `custom_components/shared_cards` para `<config>/custom_components/`, reinicie e adicione a integração.
+Copie `custom_components/shared_card` para `<config>/custom_components/`, reinicie e adicione a integração.
 
 > Não é preciso adicionar recursos (resources) no dashboard: a integração carrega o card automaticamente em todos os frontends.
 > Depois de atualizar, faça um refresh forçado do navegador (Ctrl+Shift+R) se o card antigo continuar em cache.
@@ -76,14 +76,14 @@ Loops (A → B → A) são detectados e mostram um erro em vez de travar o naveg
 
 | Comando | Admin | Descrição |
 |---|---|---|
-| `shared_cards/list` | | Lista os cards |
-| `shared_cards/subscribe` | | Lista inicial + eventos `created`/`updated`/`deleted` |
-| `shared_cards/create` | ✓ | `name`, `card_id?`, `yaml` ou `config` |
-| `shared_cards/update` | ✓ | `card_id`, `name?`, `yaml` ou `config` |
-| `shared_cards/delete` | ✓ | `card_id` |
-| `shared_cards/parse_yaml` | | Converte YAML em objeto (pré-visualização) |
+| `shared_card/list` | | Lista os cards |
+| `shared_card/subscribe` | | Lista inicial + eventos `created`/`updated`/`deleted` |
+| `shared_card/create` | ✓ | `name`, `card_id?`, `yaml` ou `config` |
+| `shared_card/update` | ✓ | `card_id`, `name?`, `yaml` ou `config` |
+| `shared_card/delete` | ✓ | `card_id` |
+| `shared_card/parse_yaml` | | Converte YAML em objeto (pré-visualização) |
 
-Os cards ficam salvos em `<config>/.storage/shared_cards` (incluído nos backups do HA).
+Os cards ficam salvos em `<config>/.storage/shared_card` (incluído nos backups do HA).
 
 ## Licença
 

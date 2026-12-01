@@ -10,7 +10,7 @@ from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 
 from .const import DOMAIN
-from .store import SharedCardsError, SharedCardsManager, yaml_to_config
+from .store import SharedCardError, SharedCardManager, yaml_to_config
 
 WS_PREFIX = DOMAIN
 
@@ -29,7 +29,7 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
         websocket_api.async_register_command(hass, command)
 
 
-def _manager(hass: HomeAssistant) -> SharedCardsManager | None:
+def _manager(hass: HomeAssistant) -> SharedCardManager | None:
     return hass.data.get(DOMAIN)
 
 
@@ -100,9 +100,9 @@ def ws_create(
     try:
         config = _config_from_msg(msg)
         if config is None:
-            raise SharedCardsError("invalid_config", "Informe 'yaml' ou 'config'.")
+            raise SharedCardError("invalid_config", "Informe 'yaml' ou 'config'.")
         card = manager.async_create(msg["name"], config, msg.get("card_id") or None)
-    except SharedCardsError as err:
+    except SharedCardError as err:
         return connection.send_error(msg["id"], err.code, str(err))
     connection.send_result(msg["id"], card)
 
@@ -128,7 +128,7 @@ def ws_update(
         card = manager.async_update(
             msg["card_id"], name=msg.get("name"), config=_config_from_msg(msg)
         )
-    except SharedCardsError as err:
+    except SharedCardError as err:
         return connection.send_error(msg["id"], err.code, str(err))
     connection.send_result(msg["id"], card)
 
@@ -146,7 +146,7 @@ def ws_delete(
         return _not_loaded(connection, msg["id"])
     try:
         manager.async_delete(msg["card_id"])
-    except SharedCardsError as err:
+    except SharedCardError as err:
         return connection.send_error(msg["id"], err.code, str(err))
     connection.send_result(msg["id"])
 
@@ -161,6 +161,6 @@ def ws_parse_yaml(
     """Parse YAML into a config object (used for live previews)."""
     try:
         config = yaml_to_config(msg["yaml"])
-    except SharedCardsError as err:
+    except SharedCardError as err:
         return connection.send_error(msg["id"], err.code, str(err))
     connection.send_result(msg["id"], {"config": config})

@@ -9,7 +9,7 @@ from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from .const import DOMAIN, PANEL_TITLE
 
 
-class SharedCardsConfigFlow(ConfigFlow, domain=DOMAIN):
+class SharedCardConfigFlow(ConfigFlow, domain=DOMAIN):
     """Single-step config flow: nothing to configure."""
 
     VERSION = 1

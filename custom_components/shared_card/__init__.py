@@ -20,7 +20,7 @@ from .const import (
     PANEL_URL_PATH,
     STATIC_URL,
 )
-from .store import SharedCardsManager
+from .store import SharedCardManager
 from .websocket import async_register_websocket_commands
 
 _LOGGER = logging.getLogger(__name__)
@@ -37,7 +37,7 @@ def _read_version() -> str:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Shared Card from a config entry."""
-    manager = SharedCardsManager(hass)
+    manager = SharedCardManager(hass)
     await manager.async_load()
     hass.data[DOMAIN] = manager
 
