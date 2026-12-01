@@ -1,4 +1,4 @@
-"""WebSocket API for Shared Cards."""
+"""WebSocket API for Shared Card."""
 
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ def _manager(hass: HomeAssistant) -> SharedCardsManager | None:
 
 def _not_loaded(connection: websocket_api.ActiveConnection, msg_id: int) -> None:
     connection.send_error(
-        msg_id, "not_loaded", "A integração Shared Cards não está configurada."
+        msg_id, "not_loaded", "A integração Shared Card não está configurada."
     )
 
 

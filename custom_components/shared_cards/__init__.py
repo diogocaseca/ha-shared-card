@@ -1,4 +1,4 @@
-"""Shared Cards: define a dashboard card once, use it in any dashboard."""
+"""Shared Card: define a dashboard card once, use it in any dashboard."""
 
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ def _read_version() -> str:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Set up Shared Cards from a config entry."""
+    """Set up Shared Card from a config entry."""
     manager = SharedCardsManager(hass)
     await manager.async_load()
     hass.data[DOMAIN] = manager

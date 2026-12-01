@@ -1,5 +1,5 @@
 /**
- * Shared Cards — frontend module.
+ * Shared Card — frontend module.
  *
  * Loaded in every Home Assistant frontend (via add_extra_js_url) and also used
  * as the sidebar panel module. Defines:
@@ -18,18 +18,18 @@ const PANEL_PATH = "/shared-cards";
 const STRINGS = {
   en: {
     card_name: "Shared card",
-    card_description: "Renders a card defined once in the Shared Cards panel.",
+    card_description: "Renders a card defined once in the Shared Card panel.",
     card_id_required: "Shared card: 'card_id' is required.",
     not_found: "Shared card '{id}' not found.",
     loop: "Shared card loop detected: {chain}",
-    not_loaded: "Shared Cards integration is not set up.",
+    not_loaded: "Shared Card integration is not set up.",
     loading: "Loading shared card…",
     editor_select: "Shared card",
     editor_none: "No shared cards yet.",
     editor_manage: "Manage shared cards",
     editor_vars_hint:
       "Tip: switch to the code editor to pass `variables:`. They replace [[name]] in the shared card.",
-    panel_title: "Shared Cards",
+    panel_title: "Shared Card",
     new_card: "New card",
     search: "Search",
     empty_list: "No cards yet. Create your first one!",
@@ -77,18 +77,18 @@ const STRINGS = {
   },
   pt: {
     card_name: "Shared card",
-    card_description: "Exibe um card definido uma única vez no painel Shared Cards.",
+    card_description: "Exibe um card definido uma única vez no painel Shared Card.",
     card_id_required: "Shared card: 'card_id' é obrigatório.",
     not_found: "Shared card '{id}' não encontrado.",
     loop: "Loop de shared cards detectado: {chain}",
-    not_loaded: "A integração Shared Cards não está configurada.",
+    not_loaded: "A integração Shared Card não está configurada.",
     loading: "Carregando shared card…",
     editor_select: "Shared card",
     editor_none: "Nenhum shared card ainda.",
     editor_manage: "Gerenciar shared cards",
     editor_vars_hint:
       "Dica: mude para o editor de código para passar `variables:`. Elas substituem [[nome]] no shared card.",
-    panel_title: "Shared Cards",
+    panel_title: "Shared Card",
     new_card: "Novo card",
     search: "Buscar",
     empty_list: "Nenhum card ainda. Crie o primeiro!",
@@ -157,7 +157,7 @@ let helpersPromise = null;
 
 /**
  * window.loadCardHelpers only exists once the Lovelace panel code has been loaded
- * (e.g. not when the Shared Cards panel is opened directly). Force-load it through
+ * (e.g. not when the Shared Card panel is opened directly). Force-load it through
  * the panel resolver, the same way HA lazy-loads the dashboard panel.
  */
 const ensureLovelaceLoaded = async () => {
@@ -1368,4 +1368,4 @@ if (!window.customCards.some((c) => c.type === CARD_TAG)) {
   });
 }
 
-console.info("%c SHARED-CARDS %c loaded ", "background:#03a9f4;color:#fff;border-radius:3px 0 0 3px", "background:#555;color:#fff;border-radius:0 3px 3px 0");
+console.info("%c SHARED-CARD %c loaded ", "background:#03a9f4;color:#fff;border-radius:3px 0 0 3px", "background:#555;color:#fff;border-radius:0 3px 3px 0");

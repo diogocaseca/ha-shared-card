@@ -1,4 +1,4 @@
-# Shared Cards para Home Assistant
+# Shared Card para Home Assistant
 
 Defina um card **uma única vez** e use-o em **qualquer dashboard**. Edite o card
 num só lugar e todos os dashboards que o usam são atualizados na hora.
@@ -10,8 +10,8 @@ Funciona com qualquer card do HA — nativos (`tile`, `entities`, `grid`,
 
 ### HACS (recomendado)
 1. HACS → ⋮ → **Repositórios personalizados** → adicione `https://github.com/diogocaseca/ha-shared-card`, categoria **Integração**.
-2. Instale **Shared Cards** e reinicie o Home Assistant.
-3. **Configurações → Dispositivos e serviços → Adicionar integração → Shared Cards**.
+2. Instale **Shared Card** e reinicie o Home Assistant.
+3. **Configurações → Dispositivos e serviços → Adicionar integração → Shared Card**.
 
 ### Manual
 Copie `custom_components/shared_cards` para `<config>/custom_components/`, reinicie e adicione a integração.
@@ -21,7 +21,7 @@ Copie `custom_components/shared_cards` para `<config>/custom_components/`, reini
 
 ## Uso
 
-1. Abra **Shared Cards** na barra lateral (apenas administradores).
+1. Abra **Shared Card** na barra lateral (apenas administradores).
 2. Clique em **Novo card**, dê um nome e escreva a configuração YAML do card — com pré-visualização ao vivo.
    - **Já tem o card num dashboard?** Abra o card no editor do dashboard → *Mostrar editor de código*, copie e cole no painel.
      Também aceita o trecho copiado do YAML bruto do dashboard (com `- ` na frente e indentado) e JSON.

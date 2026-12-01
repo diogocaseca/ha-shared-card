@@ -1,4 +1,4 @@
-"""Constants for Shared Cards."""
+"""Constants for Shared Card."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ STATIC_URL = "/shared_cards_static"
 FRONTEND_FILE = "shared-cards.js"
 PANEL_URL_PATH = "shared-cards"
 PANEL_COMPONENT = "shared-cards-panel"
-PANEL_TITLE = "Shared Cards"
+PANEL_TITLE = "Shared Card"
 PANEL_ICON = "mdi:card-multiple-outline"
 
 # The custom card type users put in their dashboards

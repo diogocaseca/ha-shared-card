@@ -2,12 +2,12 @@
   "config": {
     "step": {
       "user": {
-        "title": "Shared Cards",
-        "description": "Adiciona o painel \"Shared Cards\" na barra lateral, onde você cria cards uma vez e reutiliza em qualquer dashboard com `type: custom:shared-card`."
+        "title": "Shared Card",
+        "description": "Adiciona o painel \"Shared Card\" na barra lateral, onde você cria cards uma vez e reutiliza em qualquer dashboard com `type: custom:shared-card`."
       }
     },
     "abort": {
-      "single_instance_allowed": "O Shared Cards já está configurado."
+      "single_instance_allowed": "O Shared Card já está configurado."
     }
   }
 }

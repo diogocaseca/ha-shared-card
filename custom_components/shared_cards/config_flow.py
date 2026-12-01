@@ -1,4 +1,4 @@
-"""Config flow for Shared Cards."""
+"""Config flow for Shared Card."""
 
 from __future__ import annotations
 
