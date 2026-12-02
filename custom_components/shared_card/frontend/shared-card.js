@@ -215,6 +215,54 @@ const getHelpers = () => {
 };
 getHelpers().catch(() => {});
 
+/**
+ * Dashboard resources (custom cards from HACS etc.) are only loaded by dashboards.
+ * Load them too when the panel is opened directly, like HA's loadLovelaceResources does.
+ */
+let resourcesPromise = null;
+const ensureResources = (hass) => {
+  if (!resourcesPromise) {
+    resourcesPromise = (async () => {
+      let resources = [];
+      try {
+        resources = await hass.callWS({ type: "lovelace/resources" });
+      } catch (e) {
+        return;
+      }
+      const base = location.origin;
+      const already = (url) => {
+        const abs = new URL(url, base).href;
+        return [...document.querySelectorAll("script[src], link[href]")].some((el) => (el.src || el.href) === abs);
+      };
+      for (const r of resources) {
+        if (!r.url || already(r.url)) continue;
+        if (r.type === "css") {
+          const link = document.createElement("link");
+          link.rel = "stylesheet";
+          link.href = r.url;
+          document.head.appendChild(link);
+        } else if (r.type === "module") {
+          // Modules are de-duplicated by URL, so a dashboard loading it again later is harmless.
+          // Classic "js" resources are skipped: running them twice would re-define their elements.
+          const script = document.createElement("script");
+          script.type = "module";
+          script.src = r.url;
+          document.head.appendChild(script);
+        }
+      }
+    })();
+  }
+  return resourcesPromise;
+};
+
+/** Wait (bounded) until a custom card's element is defined, so editors and previews see it. */
+const whenCardDefined = (type, ms = 5000) => {
+  if (typeof type !== "string" || !type.startsWith("custom:")) return Promise.resolve();
+  const tag = type.slice(7);
+  if (customElements.get(tag)) return Promise.resolve();
+  return Promise.race([customElements.whenDefined(tag), new Promise((r) => setTimeout(r, ms))]);
+};
+
 /** HA's own card editor (visual + tabs) is lazy-loaded with the stack card editor. */
 let cardEditorPromise = null;
 const ensureCardEditor = () => {
@@ -879,6 +927,7 @@ class SharedCardPanel extends HTMLElement {
     setLang(hass);
     store.connect(hass);
     if (first) {
+      ensureResources(hass);
       this._renderShell();
       this._refreshUsages();
     }
@@ -1179,6 +1228,7 @@ class SharedCardPanel extends HTMLElement {
     }
     try {
       await ensureCardEditor();
+      await whenCardDefined(draft.config?.type);
     } catch (e) {
       if (this._draft !== draft) return;
       await this._setMode("code", false);
