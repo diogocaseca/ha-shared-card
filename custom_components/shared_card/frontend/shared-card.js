@@ -40,7 +40,12 @@ const STRINGS = {
     id_hint: "Lowercase letters, numbers and _. Changing it updates the dashboards that use this card.",
     confirm_rename: "Change the ID from '{old}' to '{new}'? {count} reference(s) in dashboards will be updated.",
     rename_partial: "ID changed, but some dashboards could not be updated: {error}",
-    config: "Card configuration (YAML)",
+    config: "Card configuration",
+    mode_visual: "Visual",
+    mode_code: "Code",
+    visual_unavailable: "This card has no visual editor, so the code editor is shown.",
+    visual_parse_error: "Fix the YAML before switching to the visual editor: {error}",
+    visual_load_error: "Could not load the visual editor: {error}",
     preview: "Preview",
     usage: "Use in any dashboard",
     copy: "Copy",
@@ -105,7 +110,12 @@ const STRINGS = {
     id_hint: "Letras minúsculas, números e _. Mudar o ID atualiza os dashboards que usam este card.",
     confirm_rename: "Mudar o ID de '{old}' para '{new}'? {count} referência(s) nos dashboards serão atualizadas.",
     rename_partial: "ID alterado, mas alguns dashboards não puderam ser atualizados: {error}",
-    config: "Configuração do card (YAML)",
+    config: "Configuração do card",
+    mode_visual: "Visual",
+    mode_code: "Código",
+    visual_unavailable: "Este card não tem editor visual, por isso o editor de código é mostrado.",
+    visual_parse_error: "Corrija o YAML antes de ir para o editor visual: {error}",
+    visual_load_error: "Não foi possível carregar o editor visual: {error}",
     preview: "Pré-visualização",
     usage: "Use em qualquer dashboard",
     copy: "Copiar",
@@ -204,6 +214,30 @@ const getHelpers = () => {
   return helpersPromise;
 };
 getHelpers().catch(() => {});
+
+/** HA's own card editor (visual + tabs) is lazy-loaded with the stack card editor. */
+let cardEditorPromise = null;
+const ensureCardEditor = () => {
+  if (customElements.get("hui-card-element-editor")) return Promise.resolve();
+  if (!cardEditorPromise) {
+    cardEditorPromise = (async () => {
+      // The editor's labels live in the "lovelace" translation fragment, only loaded by dashboards.
+      const hass = document.querySelector("home-assistant")?.hass;
+      await hass?.loadFragmentTranslation?.("lovelace");
+      const helpers = await getHelpers();
+      helpers.createCardElement({ type: "vertical-stack", cards: [] });
+      const stack = await customElements.whenDefined("hui-vertical-stack-card");
+      await stack.getConfigElement();
+      await customElements.whenDefined("hui-card-element-editor");
+    })().catch((e) => {
+      cardEditorPromise = null;
+      throw e;
+    });
+  }
+  return cardEditorPromise;
+};
+
+const MODE_KEY = "shared-card-editor-mode";
 
 /* -------------------------------------------------------------- store */
 
@@ -592,6 +626,13 @@ const PANEL_CSS = `
   textarea { font-family:var(--code-font-family, monospace); font-size:14px; min-height:360px; resize:vertical; tab-size:2; }
   .code { border:1px solid var(--divider-color); border-radius:6px; overflow:hidden; background:var(--card-background-color); }
   .code ha-code-editor { --code-mirror-max-height: 70vh; }
+  .cfg-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px; }
+  .cfg-head label { margin:0; }
+  .seg { display:inline-flex; border:1px solid var(--divider-color); border-radius:6px; overflow:hidden; }
+  .seg button { background:none; border:none; padding:4px 12px; font-size:13px; cursor:pointer; color:var(--primary-text-color); border-radius:0; }
+  .seg button.on { background:var(--primary-color); color:var(--text-primary-color, #fff); }
+  .visual { border:1px solid var(--divider-color); border-radius:6px; padding:12px; background:var(--card-background-color); }
+  .note { font-size:13px; color:var(--secondary-text-color); margin-bottom:6px; }
   .error { color:var(--error-color, #db4437); font-size:14px; margin-top:8px; white-space:pre-wrap; }
   .ok { color:var(--success-color, #43a047); font-size:14px; }
   .actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:16px 0; }
@@ -845,6 +886,7 @@ class SharedCardPanel extends HTMLElement {
     if (menu) menu.hass = hass;
     if (this._previewCard) this._previewCard.hass = hass;
     if (this._codeEditor && "hass" in this._codeEditor) this._codeEditor.hass = hass;
+    if (this._visualEditor) this._visualEditor.hass = hass;
   }
 
   set narrow(v) {
@@ -957,6 +999,7 @@ class SharedCardPanel extends HTMLElement {
   }
 
   _loadDraft(id) {
+    this._modeOverride = null;
     if (id === "__import__") {
       this._draft = { import: true };
       if (!this._imp) this._imp = { dashboards: null, dash: null, config: null, cards: [], index: null, name: "", card_id: "", replace: true, moveVis: true };
@@ -978,6 +1021,7 @@ class SharedCardPanel extends HTMLElement {
     if (!main) return;
     this._previewCard = null;
     this._codeEditor = null;
+    this._visualEditor = null;
     if (!this._draft) {
       main.innerHTML = `<div class="placeholder">${store.loaded ? t("select_hint") : t("loading")}</div>`;
       return;
@@ -997,8 +1041,15 @@ class SharedCardPanel extends HTMLElement {
             <div class="hint">${t("id_hint")}</div>
           </div>
           <div class="field">
-            <label>${t("config")}</label>
-            <div class="code" id="code"></div>
+            <div class="cfg-head">
+              <label>${t("config")}</label>
+              <div class="seg" id="mode">
+                <button data-mode="visual">${t("mode_visual")}</button>
+                <button data-mode="code">${t("mode_code")}</button>
+              </div>
+            </div>
+            <div class="note" id="editor-note"></div>
+            <div id="editor-box"></div>
             <div class="error" id="yaml-error"></div>
           </div>
           <div class="actions">
@@ -1056,14 +1107,120 @@ class SharedCardPanel extends HTMLElement {
       this._renderUsages();
     }
 
-    this._mountCodeEditor($("code"));
+    $("mode").querySelectorAll("button").forEach((b) =>
+      b.addEventListener("click", () => this._setMode(b.dataset.mode, true))
+    );
+    this._mountEditor();
     this._schedulePreview(0);
+  }
+
+  get _mode() {
+    return this._modeOverride || localStorage.getItem(MODE_KEY) || "visual";
+  }
+
+  /** Switch between the visual editor and the code editor, converting the draft as needed. */
+  async _setMode(mode, remember) {
+    if (remember) {
+      localStorage.setItem(MODE_KEY, mode);
+      this._modeOverride = null;
+    }
+    if (mode === "code" && this._draft?.config && this._draft.yamlStale) {
+      try {
+        const { yaml } = await this._hass.callWS({ type: `${WS}/dump_yaml`, config: this._draft.config });
+        this._draft.yaml = yaml;
+        this._draft.yamlStale = false;
+      } catch (e) {
+        this._setNote(String(e?.message || e));
+        return;
+      }
+    }
+    if (!remember) this._modeOverride = mode;
+    this._mountEditor();
+  }
+
+  _setNote(text) {
+    const n = this.shadowRoot.getElementById("editor-note");
+    if (n) n.textContent = text || "";
+  }
+
+  _mountEditor() {
+    const box = this.shadowRoot.getElementById("editor-box");
+    if (!box || !this._draft) return;
+    const mode = this._mode;
+    this.shadowRoot
+      .querySelectorAll("#mode button")
+      .forEach((b) => b.classList.toggle("on", b.dataset.mode === mode));
+    this._setNote("");
+    this._codeEditor = null;
+    this._visualEditor = null;
+    const container = document.createElement("div");
+    box.replaceChildren(container);
+    if (mode === "visual") this._mountVisualEditor(container);
+    else {
+      this._draft.config = null; // the code is the source of truth from now on
+      container.className = "code";
+      this._mountCodeEditor(container);
+    }
+  }
+
+  async _mountVisualEditor(container) {
+    container.className = "visual";
+    container.innerHTML = `<span class="muted">${t("loading")}</span>`;
+    const draft = this._draft;
+    if (!draft.config) {
+      try {
+        ({ config: draft.config } = await this._hass.callWS({ type: `${WS}/parse_yaml`, yaml: draft.yaml }));
+        draft.yamlStale = false;
+      } catch (e) {
+        if (this._draft !== draft) return;
+        await this._setMode("code", false);
+        return this._setNote(t("visual_parse_error", { error: e?.message || e }));
+      }
+    }
+    try {
+      await ensureCardEditor();
+    } catch (e) {
+      if (this._draft !== draft) return;
+      await this._setMode("code", false);
+      return this._setNote(t("visual_load_error", { error: e?.message || e }));
+    }
+    if (this._draft !== draft || !container.isConnected) return;
+    const ed = document.createElement("hui-card-element-editor");
+    ed.hass = this._hass;
+    ed.lovelace = { config: { views: [] }, mode: "storage", editMode: true, locale: this._hass.locale };
+    ed.showVisibilityTab = true;
+    ed.value = draft.config;
+    ed.addEventListener("config-changed", (e) => {
+      e.stopPropagation();
+      const err = this.shadowRoot.getElementById("yaml-error");
+      if (e.detail.error) {
+        if (err) err.textContent = String(e.detail.error);
+        return;
+      }
+      if (err) err.textContent = "";
+      const config = e.detail.config;
+      if (JSON.stringify(config) === JSON.stringify(draft.config)) return;
+      draft.config = config;
+      draft.yamlStale = true;
+      ed.value = config;
+      this._markDirty();
+      this._schedulePreview(150);
+    });
+    ed.addEventListener("GUImode-changed", (e) => {
+      e.stopPropagation();
+      if (e.detail.guiModeAvailable === false && this._draft === draft) {
+        this._setMode("code", false).then(() => this._setNote(t("visual_unavailable")));
+      }
+    });
+    container.replaceChildren(ed);
+    this._visualEditor = ed;
   }
 
   _mountCodeEditor(container) {
     const onChange = (value) => {
       if (value === this._draft.yaml) return;
       this._draft.yaml = value;
+      this._draft.config = null;
       this._markDirty();
       this._schedulePreview();
     };
@@ -1114,9 +1271,9 @@ class SharedCardPanel extends HTMLElement {
     const box = this.shadowRoot.getElementById("preview");
     const err = this.shadowRoot.getElementById("yaml-error");
     if (!box || !this._draft) return;
-    let config;
+    let config = this._draft.config;
     try {
-      ({ config } = await this._hass.callWS({ type: `${WS}/parse_yaml`, yaml: this._draft.yaml }));
+      if (!config) ({ config } = await this._hass.callWS({ type: `${WS}/parse_yaml`, yaml: this._draft.yaml }));
     } catch (e) {
       if (seq === this._previewSeq && err) err.textContent = e.message || String(e);
       return;
@@ -1443,6 +1600,10 @@ class SharedCardPanel extends HTMLElement {
     if (el) el.textContent = e ? e.message || String(e) : "";
   }
 
+  _draftPayload() {
+    return this._draft.config ? { config: this._draft.config } : { yaml: this._draft.yaml };
+  }
+
   async _save() {
     this._showSaveError(null);
     let renameWarning = null;
@@ -1451,14 +1612,14 @@ class SharedCardPanel extends HTMLElement {
     try {
       let card;
       if (this._selected === "__new__") {
-        const msg = { type: `${WS}/create`, name: this._draft.name, yaml: this._draft.yaml };
+        const msg = { type: `${WS}/create`, name: this._draft.name, ...this._draftPayload() };
         const id = slugifyId(this._draft.card_id);
         if (id) msg.card_id = id;
         card = await this._hass.callWS(msg);
       } else {
         const oldId = this._selected;
         const newId = slugifyId(this._draft.card_id);
-        const msg = { type: `${WS}/update`, card_id: oldId, name: this._draft.name, yaml: this._draft.yaml };
+        const msg = { type: `${WS}/update`, card_id: oldId, name: this._draft.name, ...this._draftPayload() };
         if (newId && newId !== oldId) {
           if (this._usages === null) this._usages = await scanUsages(this._hass);
           const count = (this._usages[oldId] || []).filter((u) => !u.shared).reduce((n, u) => n + u.count, 0);

@@ -10,7 +10,12 @@ from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 
 from .const import DOMAIN
-from .store import SharedCardError, SharedCardManager, yaml_to_config
+from .store import (
+    SharedCardError,
+    SharedCardManager,
+    config_to_yaml,
+    yaml_to_config,
+)
 
 WS_PREFIX = DOMAIN
 
@@ -25,6 +30,7 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
         ws_update,
         ws_delete,
         ws_parse_yaml,
+        ws_dump_yaml,
     ):
         websocket_api.async_register_command(hass, command)
 
@@ -168,3 +174,14 @@ def ws_parse_yaml(
     except SharedCardError as err:
         return connection.send_error(msg["id"], err.code, str(err))
     connection.send_result(msg["id"], {"config": config})
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{WS_PREFIX}/dump_yaml", vol.Required("config"): dict}
+)
+@callback
+def ws_dump_yaml(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+) -> None:
+    """Turn a config object into YAML (used when switching from the visual editor)."""
+    connection.send_result(msg["id"], {"yaml": config_to_yaml(msg["config"])})

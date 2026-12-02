@@ -22,7 +22,10 @@ Copie `custom_components/shared_card` para `<config>/custom_components/`, reinic
 ## Uso
 
 1. Abra **Shared Card** na barra lateral (apenas administradores).
-2. Clique em **Novo card**, dê um nome e escreva a configuração YAML do card — com pré-visualização ao vivo.
+2. Clique em **Novo card**, dê um nome e configure o card — com pré-visualização ao vivo. O botão **Visual / Código**
+   alterna entre o editor visual do próprio Home Assistant (o mesmo dos dashboards, com a aba *Visibilidade*) e o
+   editor de YAML; dá para trocar a qualquer momento sem perder o que foi feito. Cards sem editor visual abrem direto
+   no código.
    - **Já tem o card num dashboard?** Abra o card no editor do dashboard → *Mostrar editor de código*, copie e cole no painel.
      Também aceita o trecho copiado do YAML bruto do dashboard (com `- ` na frente e indentado) e JSON.
    - **Ou importe direto:** **Importar de um dashboard** lista todos os cards dos seus dashboards (inclusive os que estão
@@ -106,6 +109,7 @@ Loops (A → B → A) são detectados e mostram um erro em vez de travar o naveg
 | `shared_card/subscribe` | | Lista inicial + eventos `created`/`updated`/`deleted` |
 | `shared_card/create` | ✓ | `name`, `card_id?`, `yaml` ou `config` |
 | `shared_card/update` | ✓ | `card_id`, `new_card_id?`, `name?`, `yaml` ou `config` |
+| `shared_card/dump_yaml` | | `config` → `yaml` |
 | `shared_card/delete` | ✓ | `card_id` |
 | `shared_card/parse_yaml` | | Converte YAML em objeto (pré-visualização) |
 
