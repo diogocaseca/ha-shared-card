@@ -162,7 +162,12 @@ def ws_delete(
 
 
 @websocket_api.websocket_command(
-    {vol.Required("type"): f"{WS_PREFIX}/parse_yaml", vol.Required("yaml"): str}
+    {
+        vol.Required("type"): f"{WS_PREFIX}/parse_yaml",
+        vol.Required("yaml"): str,
+        # With details, errors come back as a result with their position.
+        vol.Optional("details", default=False): bool,
+    }
 )
 @callback
 def ws_parse_yaml(
@@ -172,7 +177,15 @@ def ws_parse_yaml(
     try:
         config = yaml_to_config(msg["yaml"])
     except SharedCardError as err:
-        return connection.send_error(msg["id"], err.code, str(err))
+        if not msg["details"]:
+            return connection.send_error(msg["id"], err.code, str(err))
+        return connection.send_result(
+            msg["id"],
+            {
+                "config": None,
+                "error": {"code": err.code, "message": str(err), "mark": err.mark},
+            },
+        )
     connection.send_result(msg["id"], {"config": config})
 
 

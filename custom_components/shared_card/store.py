@@ -25,17 +25,24 @@ type CardListener = Callable[[str, dict[str, Any]], None]
 class SharedCardError(HomeAssistantError):
     """Error raised for invalid shared card operations."""
 
-    def __init__(self, code: str, message: str) -> None:
+    def __init__(
+        self, code: str, message: str, mark: dict[str, int] | None = None
+    ) -> None:
         super().__init__(message)
         self.code = code
+        # Where a YAML syntax error is, as 0-based line/column of the original text.
+        self.mark = mark
 
 
-def _dedent(text: str) -> str:
-    """Remove the common leading indentation (code copied from a dashboard)."""
+def _dedent(text: str) -> tuple[str, int]:
+    """Remove the common leading indentation (code copied from a dashboard).
+
+    Returns the dedented text and how many columns were cut from each line.
+    """
     lines = text.expandtabs(2).splitlines()
     indents = [len(line) - len(line.lstrip()) for line in lines if line.strip()]
     cut = min(indents, default=0)
-    return "\n".join(line[cut:] for line in lines)
+    return "\n".join(line[cut:] for line in lines), cut
 
 
 def yaml_to_config(text: str) -> dict[str, Any]:
@@ -47,9 +54,15 @@ def yaml_to_config(text: str) -> dict[str, Any]:
     try:
         # Plain safe loader: card configs need no HA tags, and HA's loader logs
         # every syntax error (noisy while the preview parses as you type).
-        parsed = yaml.safe_load(_dedent(text))
+        dedented, cut = _dedent(text)
+        parsed = yaml.safe_load(dedented)
     except yaml.YAMLError as err:
-        raise SharedCardError("invalid_yaml", str(err)) from err
+        mark = getattr(err, "problem_mark", None) or getattr(err, "context_mark", None)
+        raise SharedCardError(
+            "invalid_yaml",
+            str(err),
+            {"line": mark.line, "column": mark.column + cut} if mark else None,
+        ) from err
     if isinstance(parsed, list):
         if len(parsed) == 1 and isinstance(parsed[0], dict):
             parsed = parsed[0]

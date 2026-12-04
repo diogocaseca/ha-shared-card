@@ -26,6 +26,8 @@ Copie `custom_components/shared_card` para `<config>/custom_components/`, reinic
    alterna entre o editor visual do próprio Home Assistant (o mesmo dos dashboards, com a aba *Visibilidade*) e o
    editor de YAML; dá para trocar a qualquer momento sem perder o que foi feito. Cards sem editor visual abrem direto
    no código.
+   Cards que agrupam outros cards (como `simple-swipe-card`) podem abrir os cards internos no popup de edição do HA
+   (o lápis de cada card), assim como nos dashboards.
    - **Já tem o card num dashboard?** Abra o card no editor do dashboard → *Mostrar editor de código*, copie e cole no painel.
      Também aceita o trecho copiado do YAML bruto do dashboard (com `- ` na frente e indentado) e JSON.
    - **Ou importe direto:** **Importar de um dashboard** lista todos os cards dos seus dashboards (inclusive os que estão
@@ -111,7 +113,7 @@ Loops (A → B → A) são detectados e mostram um erro em vez de travar o naveg
 | `shared_card/update` | ✓ | `card_id`, `new_card_id?`, `name?`, `yaml` ou `config` |
 | `shared_card/dump_yaml` | | `config` → `yaml` |
 | `shared_card/delete` | ✓ | `card_id` |
-| `shared_card/parse_yaml` | | Converte YAML em objeto (pré-visualização) |
+| `shared_card/parse_yaml` | | Converte YAML em objeto (pré-visualização); com `details: true`, erros voltam no resultado com linha e coluna |
 
 Os cards ficam salvos em `<config>/.storage/shared_card` (incluído nos backups do HA).
 

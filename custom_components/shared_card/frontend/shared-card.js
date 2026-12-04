@@ -263,6 +263,30 @@ const whenCardDefined = (type, ms = 5000) => {
   return Promise.race([customElements.whenDefined(tag), new Promise((r) => setTimeout(r, ms))]);
 };
 
+/**
+ * Container cards (simple-swipe-card, …) open nested cards in HA's "edit card" dialog, which only
+ * dashboards in edit mode load. Get it loaded by asking a detached hui-view to edit a dummy card
+ * and keeping only the dialog's import (the dialog itself is never shown).
+ */
+const ensureEditCardDialog = async (hass) => {
+  if (customElements.get("hui-dialog-edit-card") || !customElements.get("hui-view")) return;
+  try {
+    const view = document.createElement("hui-view");
+    view.hass = hass;
+    view.index = 0;
+    view.lovelace = { config: { views: [{ cards: [{ type: "markdown", content: "" }] }] }, saveConfig: async () => {}, editMode: true };
+    let dialogImport = null;
+    view.addEventListener("show-dialog", (e) => {
+      e.stopPropagation();
+      if (e.detail?.dialogTag === "hui-dialog-edit-card") dialogImport = e.detail.dialogImport;
+    });
+    view.dispatchEvent(new CustomEvent("ll-edit-card", { detail: { path: [0, 0] } }));
+    if (dialogImport) await dialogImport();
+  } catch (e) {
+    /* best effort: nested editors just won't open */
+  }
+};
+
 /** HA's own card editor (visual + tabs) is lazy-loaded with the stack card editor. */
 let cardEditorPromise = null;
 const ensureCardEditor = () => {
@@ -277,6 +301,7 @@ const ensureCardEditor = () => {
       const stack = await customElements.whenDefined("hui-vertical-stack-card");
       await stack.getConfigElement();
       await customElements.whenDefined("hui-card-element-editor");
+      await ensureEditCardDialog(hass);
     })().catch((e) => {
       cardEditorPromise = null;
       throw e;
@@ -679,6 +704,7 @@ const PANEL_CSS = `
   .seg { display:inline-flex; border:1px solid var(--divider-color); border-radius:6px; overflow:hidden; }
   .seg button { background:none; border:none; padding:4px 12px; font-size:13px; cursor:pointer; color:var(--primary-text-color); border-radius:0; }
   .seg button.on { background:var(--primary-color); color:var(--text-primary-color, #fff); }
+  .visual.invalid { border-color:var(--error-color, #db4437); box-shadow:0 0 0 1px var(--error-color, #db4437); }
   .visual { border:1px solid var(--divider-color); border-radius:6px; padding:12px; background:var(--card-background-color); }
   .note { font-size:13px; color:var(--secondary-text-color); margin-bottom:6px; }
   .error { color:var(--error-color, #db4437); font-size:14px; margin-top:8px; white-space:pre-wrap; }
@@ -961,12 +987,27 @@ class SharedCardPanel extends HTMLElement {
       }
     };
     window.addEventListener("beforeunload", this._beforeUnload);
+    // Some container cards (simple-swipe-card, …) open nested editors in a hui-dialog-edit-card
+    // appended to <body>, outside <home-assistant>: there its pickers get no translations and stay
+    // blank. Adopt such dialogs into the panel so they live inside the app again.
+    this._dialogObserver = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        for (const node of m.addedNodes) {
+          if (node.localName !== "hui-dialog-edit-card" || node.parentNode !== document.body) continue;
+          this.shadowRoot.appendChild(node);
+          node.addEventListener("dialog-closed", () => setTimeout(() => node.remove(), 500), { once: true });
+        }
+      }
+    });
+    this._dialogObserver.observe(document.body, { childList: true });
   }
 
   disconnectedCallback() {
     this._unsub?.();
     this._unsub = null;
     window.removeEventListener("beforeunload", this._beforeUnload);
+    this._dialogObserver?.disconnect();
+    this._dialogObserver = null;
   }
 
   _onStoreChange(msg) {
@@ -1187,6 +1228,28 @@ class SharedCardPanel extends HTMLElement {
     this._mountEditor();
   }
 
+  /**
+   * Show a config error under the editor. In the code editor, a YAML syntax error with a position
+   * is also marked on its line (red dot in the gutter + underline), like HA's own YAML editors;
+   * the visual editor gets a red outline instead.
+   */
+  _setYamlError(text, mark = null) {
+    const err = this.shadowRoot.getElementById("yaml-error");
+    if (err) err.textContent = text || "";
+    const box = this.shadowRoot.querySelector("#editor-box > div");
+    box?.classList.toggle("invalid", Boolean(text) && box.classList.contains("visual"));
+    const ed = this._codeEditor;
+    if (ed && "error" in ed) ed.error = Boolean(text); // HA's red border around the text area
+    if (!ed?.setYamlError) return;
+    if (!text || !mark) return ed.setYamlError(null);
+    const lines = (this._draft?.yaml || "").split("\n");
+    let position = 0;
+    for (let i = 0; i < Math.min(mark.line, lines.length); i++) position += lines[i].length + 1;
+    position += Math.min(mark.column, (lines[mark.line] || "").length);
+    const reason = String(text).split("\n")[0];
+    ed.setYamlError({ reason, mark: { position, line: mark.line, column: mark.column } });
+  }
+
   _setNote(text) {
     const n = this.shadowRoot.getElementById("editor-note");
     if (n) n.textContent = text || "";
@@ -1204,16 +1267,20 @@ class SharedCardPanel extends HTMLElement {
     this._visualEditor = null;
     const container = document.createElement("div");
     box.replaceChildren(container);
+    container.classList.toggle(
+      "invalid",
+      mode === "visual" && Boolean(this.shadowRoot.getElementById("yaml-error")?.textContent)
+    );
     if (mode === "visual") this._mountVisualEditor(container);
     else {
       this._draft.config = null; // the code is the source of truth from now on
-      container.className = "code";
+      container.classList.add("code");
       this._mountCodeEditor(container);
     }
   }
 
   async _mountVisualEditor(container) {
-    container.className = "visual";
+    container.classList.add("visual");
     container.innerHTML = `<span class="muted">${t("loading")}</span>`;
     const draft = this._draft;
     if (!draft.config) {
@@ -1237,17 +1304,17 @@ class SharedCardPanel extends HTMLElement {
     if (this._draft !== draft || !container.isConnected) return;
     const ed = document.createElement("hui-card-element-editor");
     ed.hass = this._hass;
-    ed.lovelace = { config: { views: [] }, mode: "storage", editMode: true, locale: this._hass.locale };
+    ed.lovelace = { views: [] }; // a dashboard config; editors only peek at it
     ed.showVisibilityTab = true;
     ed.value = draft.config;
     ed.addEventListener("config-changed", (e) => {
       e.stopPropagation();
       const err = this.shadowRoot.getElementById("yaml-error");
       if (e.detail.error) {
-        if (err) err.textContent = String(e.detail.error);
+        this._setYamlError(String(e.detail.error));
         return;
       }
-      if (err) err.textContent = "";
+      this._setYamlError("");
       const config = e.detail.config;
       if (JSON.stringify(config) === JSON.stringify(draft.config)) return;
       draft.config = config;
@@ -1277,6 +1344,7 @@ class SharedCardPanel extends HTMLElement {
     if (customElements.get("ha-code-editor")) {
       const ed = document.createElement("ha-code-editor");
       ed.mode = "yaml";
+      ed.lint = true; // gutter for the error markers set by _setYamlError
       ed.hass = this._hass;
       ed.autocompleteEntities = true;
       ed.autocompleteIcons = true;
@@ -1323,17 +1391,24 @@ class SharedCardPanel extends HTMLElement {
     if (!box || !this._draft) return;
     let config = this._draft.config;
     try {
-      if (!config) ({ config } = await this._hass.callWS({ type: `${WS}/parse_yaml`, yaml: this._draft.yaml }));
+      if (!config) {
+        const res = await this._hass.callWS({ type: `${WS}/parse_yaml`, yaml: this._draft.yaml, details: true });
+        if (res.error) {
+          if (seq === this._previewSeq) this._setYamlError(res.error.message, res.error.mark);
+          return;
+        }
+        config = res.config;
+      }
     } catch (e) {
-      if (seq === this._previewSeq && err) err.textContent = e.message || String(e);
+      if (seq === this._previewSeq) this._setYamlError(e.message || String(e));
       return;
     }
     if (seq !== this._previewSeq) return;
     if (!config.type) {
-      err.textContent = "type: ?";
+      this._setYamlError("type: ?");
       return;
     }
-    err.textContent = "";
+    this._setYamlError("");
     let helpers;
     try {
       helpers = await getHelpers();
