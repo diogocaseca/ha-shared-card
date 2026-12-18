@@ -13,7 +13,6 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util, slugify
-from homeassistant.util.yaml import dump as yaml_dump
 
 from .const import CARD_TYPE, STORAGE_KEY, STORAGE_VERSION
 
@@ -80,9 +79,26 @@ def yaml_to_config(text: str) -> dict[str, Any]:
     return json.loads(json.dumps(parsed))
 
 
+class _IndentedDumper(yaml.SafeDumper):
+    """Indent list items under their key, like the Home Assistant frontend's editors.
+
+    PyYAML (and HA's own dumper) writes ``key:\n- item``; HA's YAML editors show
+    ``key:\n  - item``, which is easier to read.
+    """
+
+    def increase_indent(self, flow: bool = False, indentless: bool = False) -> None:
+        return super().increase_indent(flow, False)
+
+
 def config_to_yaml(config: dict[str, Any]) -> str:
     """Dump a card config to YAML."""
-    return yaml_dump(config)
+    return yaml.dump(
+        config,
+        Dumper=_IndentedDumper,
+        default_flow_style=False,
+        allow_unicode=True,
+        sort_keys=False,
+    )
 
 
 def _replace_ref(value: Any, old_id: str, new_id: str) -> Any:
