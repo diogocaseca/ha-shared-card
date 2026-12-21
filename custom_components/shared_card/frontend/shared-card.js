@@ -710,6 +710,11 @@ const PANEL_CSS = `
   .error { color:var(--error-color, #db4437); font-size:14px; margin-top:8px; white-space:pre-wrap; }
   .ok { color:var(--success-color, #43a047); font-size:14px; }
   .actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:16px 0; }
+  .topbar { position:sticky; top:-16px; z-index:2; margin:-16px -24px 16px; padding:12px 24px;
+    background:var(--primary-background-color); border-bottom:1px solid var(--divider-color); }
+  .topbar .actions { margin:0; }
+  .topbar .error:empty { display:none; }
+  .topbar .error { margin-top:8px; }
   button { font:inherit; font-weight:500; padding:8px 16px; border-radius:18px; cursor:pointer; border:1px solid transparent; }
   button.primary { background:var(--primary-color); color:var(--text-primary-color, #fff); }
   button.primary:disabled { opacity:.5; cursor:default; }
@@ -750,6 +755,7 @@ const PANEL_CSS = `
     .layout { flex-direction:column; height:auto; }
     aside { width:auto; border-right:none; border-bottom:1px solid var(--divider-color); max-height:40vh; }
     main { padding:16px; }
+    .topbar { margin:-16px -16px 16px; padding:12px 16px; }
   }
 `;
 
@@ -1119,6 +1125,16 @@ class SharedCardPanel extends HTMLElement {
     if (this._selected === "__import__") return this._renderImport(main);
     const isNew = this._selected === "__new__";
     main.innerHTML = `
+      <div class="topbar">
+        <div class="actions">
+          <button class="primary" id="save">${isNew ? t("create") : t("save")}</button>
+          ${isNew ? "" : `<button class="secondary" id="dup">${t("duplicate")}</button>`}
+          <span class="ok" id="status"></span>
+          <span class="spacer"></span>
+          ${isNew ? "" : `<button class="danger" id="del">${t("delete")}</button>`}
+        </div>
+        <div class="error" id="save-error"></div>
+      </div>
       <div class="grid">
         <div>
           <div class="field">
@@ -1142,14 +1158,6 @@ class SharedCardPanel extends HTMLElement {
             <div id="editor-box"></div>
             <div class="error" id="yaml-error"></div>
           </div>
-          <div class="actions">
-            <button class="primary" id="save">${isNew ? t("create") : t("save")}</button>
-            ${isNew ? "" : `<button class="secondary" id="dup">${t("duplicate")}</button>`}
-            <span class="ok" id="status"></span>
-            <span class="spacer"></span>
-            ${isNew ? "" : `<button class="danger" id="del">${t("delete")}</button>`}
-          </div>
-          <div class="error" id="save-error"></div>
         </div>
         <div class="side">
           <div>
