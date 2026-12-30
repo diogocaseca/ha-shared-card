@@ -1166,13 +1166,13 @@ class SharedCardPanel extends HTMLElement {
               : `<div>
             <h3>${t("usage")}</h3>
             <div class="snip-wrap"><pre class="snippet" id="snippet"></pre><button class="secondary" id="copy">${t("copy")}</button></div>
-          </div>`
+          </div>
+          <div class="usages" id="usages"></div>`
           }
           <div>
             <h3>${t("preview")}</h3>
             <div class="preview" id="preview"></div>
           </div>
-          ${isNew ? "" : `<div class="usages" id="usages"></div>`}
         </div>
       </div>
     `;
