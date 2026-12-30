@@ -723,7 +723,7 @@ const PANEL_CSS = `
   .spacer { flex:1; }
   h3 { font-size:14px; font-weight:500; color:var(--secondary-text-color); margin:0 0 8px; text-transform:uppercase; letter-spacing:.04em; }
   .preview { min-height:80px; }
-  .side { position:sticky; top:0; display:flex; flex-direction:column; gap:24px; }
+  .side { position:sticky; top:60px; display:flex; flex-direction:column; gap:24px; }
   pre.snippet { margin:0; padding:12px; border-radius:6px; background:var(--secondary-background-color);
     font-family:var(--code-font-family, monospace); font-size:13px; overflow:auto; }
   .snip-wrap { position:relative; }
@@ -1160,19 +1160,19 @@ class SharedCardPanel extends HTMLElement {
           </div>
         </div>
         <div class="side">
-          <div>
-            <h3>${t("preview")}</h3>
-            <div class="preview" id="preview"></div>
-          </div>
           ${
             isNew
               ? ""
               : `<div>
             <h3>${t("usage")}</h3>
             <div class="snip-wrap"><pre class="snippet" id="snippet"></pre><button class="secondary" id="copy">${t("copy")}</button></div>
-          </div>
-          <div class="usages" id="usages"></div>`
+          </div>`
           }
+          <div>
+            <h3>${t("preview")}</h3>
+            <div class="preview" id="preview"></div>
+          </div>
+          ${isNew ? "" : `<div class="usages" id="usages"></div>`}
         </div>
       </div>
     `;
